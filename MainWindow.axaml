@@ -107,6 +107,8 @@
                 <ComboBox x:Name="OverlayColorBox" Grid.Column="1" HorizontalAlignment="Stretch" />
             </Grid>
 
+            <CheckBox x:Name="StartupBox" Content="Start with Windows" />
+
             <Separator Margin="0,6" />
             <TextBlock Text="Apps" FontWeight="SemiBold" />
             <Grid ColumnDefinitions="*,Auto">

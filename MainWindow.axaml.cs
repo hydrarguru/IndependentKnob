@@ -7,6 +7,7 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.Media;
+using IndependentKnob.Windows;
 
 namespace IndependentKnob;
 
@@ -61,6 +62,8 @@ public partial class MainWindow : Window
             settings.OverlayColor = Colors[OverlayColorBox.SelectedIndex].Hex;
             PreviewOverlay?.Invoke(); // show the new colour
         });
+        StartupBox.IsVisible = OperatingSystem.IsWindows();
+        StartupBox.IsCheckedChanged += (_, _) => SetStartup(StartupBox.IsChecked == true);
         DefaultAppBox.SelectionChanged += (_, _) => Edit(() =>
             settings.DefaultApp = DefaultAppBox.SelectedIndex > 0 ? settings.Apps[DefaultAppBox.SelectedIndex - 1].ProcessName : null);
 
@@ -79,6 +82,19 @@ public partial class MainWindow : Window
         };
 
         Refresh();
+    }
+
+    void SetStartup(bool enabled)
+    {
+        if (refreshing || !OperatingSystem.IsWindows()) return;
+        try
+        {
+            new StartupEntry().Set(enabled);
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Changed(e.Message);
+        }
     }
 
     void Edit(Action change)
@@ -107,6 +123,7 @@ public partial class MainWindow : Window
         MuteModifierBox.IsVisible = settings.MuteTrigger == MuteTrigger.ModifierPress;
         ActivationBox.SelectedIndex = Array.IndexOf(Keys, settings.ActivationModifier);
         OverlayPositionBox.SelectedIndex = (int)settings.OverlayPosition;
+        if (OperatingSystem.IsWindows()) StartupBox.IsChecked = new StartupEntry().IsEnabled;
         // A hand-edited colour that isn't a preset still shows on the overlay; the box then shows the accent entry.
         OverlayColorBox.SelectedIndex = Math.Max(0, Array.FindIndex(Colors, c => string.Equals(c.Hex, settings.OverlayColor, StringComparison.OrdinalIgnoreCase)));
         ActivationPanel.IsVisible = settings.Mode != TargetMode.Modifiers;
