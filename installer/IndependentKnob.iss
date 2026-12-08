@@ -30,6 +30,10 @@ Name: "{autodesktop}\IndependentKnob"; Filename: "{app}\IndependentKnob.exe"; Ta
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "startup"; Description: "Start IndependentKnob when I sign in to Windows"; Flags: unchecked
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "IndependentKnob"; ValueData: """{app}\IndependentKnob.exe"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{app}\IndependentKnob.exe"; Description: "Start IndependentKnob"; Flags: nowait postinstall skipifsilent
