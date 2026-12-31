@@ -20,7 +20,7 @@ public class WindowsIconsTests : IDisposable
     [Fact]
     public void Same_named_apps_in_different_folders_get_their_own_icon()
     {
-        var icons = new WindowsIcons();
+        var icons = new WindowsIcons(new Settings());
         var first = WhileRunning(Path.Combine(System32, "cmd.exe"), "first", () => Png(icons));
         var second = WhileRunning(Path.Combine(System32, @"WindowsPowerShell\v1.0\powershell.exe"), "second", () => Png(icons));
 
@@ -32,11 +32,75 @@ public class WindowsIconsTests : IDisposable
     [Fact]
     public void Icon_is_kept_after_the_app_closes()
     {
-        var icons = new WindowsIcons();
+        var icons = new WindowsIcons(new Settings());
         var running = WhileRunning(Path.Combine(System32, "cmd.exe"), "first", () => Png(icons));
 
         Assert.NotEmpty(running);
         Assert.Equal(running, Png(icons));
+    }
+
+    [Fact]
+    public void Chosen_picture_or_program_replaces_the_automatic_icon()
+    {
+        string picture = Path.Combine(folder.FullName, "picture.png");
+        using (var bitmap = new System.Drawing.Bitmap(8, 8)) bitmap.Save(picture);
+        var settings = new Settings { Apps = [new(app, app)] };
+        var icons = new WindowsIcons(settings);
+
+        var automatic = WhileRunning(Path.Combine(System32, "cmd.exe"), "first", () => Png(icons));
+        settings.Apps[0] = settings.Apps[0] with { Icon = picture };
+        var fromPicture = Png(icons);
+        settings.Apps[0] = settings.Apps[0] with { Icon = Path.Combine(System32, @"WindowsPowerShell\v1.0\powershell.exe") };
+        var fromProgram = Png(icons);
+
+        Assert.NotEmpty(fromPicture);
+        Assert.NotEmpty(fromProgram);
+        Assert.Equal(3, new[] { automatic, fromPicture, fromProgram }.DistinctBy(Convert.ToBase64String).Count());
+    }
+
+    [Theory]
+    [InlineData("broken.png", null)]
+    [InlineData("broken.png", "not a picture")]
+    [InlineData("broken.exe", null)]
+    [InlineData("broken.exe", "not a program")]
+    [InlineData("broken.ico", null)]
+    [InlineData("broken.ico", "not an icon")]
+    public void Missing_or_unreadable_chosen_file_falls_back_to_the_automatic_icon(string name, string? content)
+    {
+        string file = Path.Combine(folder.FullName, name);
+        if (content != null) File.WriteAllText(file, content);
+        var settings = new Settings { Apps = [new(app, app)] };
+        var icons = new WindowsIcons(settings);
+        var automatic = WhileRunning(Path.Combine(System32, "cmd.exe"), "first", () => Png(icons));
+
+        settings.Apps[0] = settings.Apps[0] with { Icon = file };
+
+        Assert.Null(icons.FromFile(file));
+        Assert.Equal(automatic, Png(icons));
+    }
+
+    [Fact]
+    public void Ico_file_can_be_chosen()
+    {
+        string file = Path.Combine(folder.FullName, "chosen.ico");
+        using (var stream = File.Create(file)) System.Drawing.SystemIcons.Application.Save(stream);
+
+        Assert.NotNull(new WindowsIcons(new Settings()).FromFile(file));
+    }
+
+    [Fact]
+    public void Program_that_may_not_be_read_has_no_icon()
+    {
+        string file = Path.Combine(folder.FullName, "private.exe");
+        File.Copy(Path.Combine(System32, "cmd.exe"), file);
+        var info = new FileInfo(file);
+        var security = info.GetAccessControl();
+        var deny = new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.ReadData, System.Security.AccessControl.AccessControlType.Deny);
+        security.AddAccessRule(deny);
+        info.SetAccessControl(security);
+
+        Assert.Null(new WindowsIcons(new Settings()).FromFile(file));
     }
 
     [Fact]

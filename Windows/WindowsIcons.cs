@@ -16,7 +16,7 @@ namespace IndependentKnob.Windows;
 
 // Store apps: the Start menu icon, as their .exe often has none. Other apps: the first icon in the .exe.
 [SupportedOSPlatform("windows")]
-public sealed class WindowsIcons : IAppIcons
+public sealed class WindowsIcons(Settings settings) : IAppIcons
 {
     const int Size = 64;
 
@@ -24,8 +24,18 @@ public sealed class WindowsIcons : IAppIcons
     // Kept after the app closes, so the settings list still shows it.
     readonly Dictionary<string, (string Path, IImage? Icon)> cache = new(StringComparer.OrdinalIgnoreCase);
 
+    // Unreadable files are remembered too, so a broken one isn't read again on every turn of the knob.
+    readonly Dictionary<string, IImage?> chosen = new(StringComparer.OrdinalIgnoreCase);
+
+    // Always reads the file again, so picking the same file after editing it shows the new picture.
+    public IImage? FromFile(string path) => chosen[path] =
+        Path.GetExtension(path).ToLowerInvariant() is ".exe" or ".ico" ? ExeIcon(path) : Picture(path);
+
     public IImage? TryGet(string app)
     {
+        if (settings.Apps.Find(a => Settings.Same(a.ProcessName, app))?.Icon is { } file
+            && (chosen.TryGetValue(file, out var icon) ? icon : FromFile(file)) is { } picked) return picked;
+
         cache.TryGetValue(app, out var known);
         var processes = Process.GetProcessesByName(app);
         try
@@ -63,6 +73,22 @@ public sealed class WindowsIcons : IAppIcons
         finally
         {
             Native.CloseHandle(process);
+        }
+    }
+
+    static Bitmap? Picture(string path)
+    {
+        try
+        {
+            // Not Bitmap.DecodeToWidth: it throws NullReferenceException for files that aren't pictures.
+            using var full = new Bitmap(path);
+            double scale = (double)Size / Math.Max(full.PixelSize.Width, full.PixelSize.Height);
+            return full.CreateScaledBitmap(new PixelSize(
+                Math.Max(1, (int)(full.PixelSize.Width * scale)), Math.Max(1, (int)(full.PixelSize.Height * scale))));
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 

@@ -4,6 +4,48 @@
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="PageBrush" Color="#F1F3F5" />
+                    <SolidColorBrush x:Key="GroupBrush" Color="#FBFCFD" />
+                    <SolidColorBrush x:Key="RuleBrush" Color="#DEE2E6" />
+                    <SolidColorBrush x:Key="MutedInkBrush" Color="#565D65" />
+                    <SolidColorBrush x:Key="ErrorInkBrush" Color="#B3261E" />
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#FBFCFD" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#858C94" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="PageBrush" Color="#1A1B1E" />
+                    <SolidColorBrush x:Key="GroupBrush" Color="#25262A" />
+                    <SolidColorBrush x:Key="RuleBrush" Color="#36383D" />
+                    <SolidColorBrush x:Key="MutedInkBrush" Color="#A9AEB5" />
+                    <SolidColorBrush x:Key="ErrorInkBrush" Color="#FF9A92" />
+                    <SolidColorBrush x:Key="ComboBoxBackground" Color="#25262A" />
+                    <SolidColorBrush x:Key="ComboBoxBorderBrush" Color="#7C8289" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <CornerRadius x:Key="ControlCornerRadius">6</CornerRadius>
+
+            <!-- The overlay and the popup: the icon's knob colour. The overlay's transparency comes from the settings. -->
+            <SolidColorBrush x:Key="FloatingBrush" Color="#2D2D30" Opacity="0.95" />
+            <SolidColorBrush x:Key="FloatingEdgeBrush" Color="#33FFFFFF" />
+
+            <!-- The knob from Assets/icon.ico, redrawn so it stays sharp when large. -->
+            <DrawingImage x:Key="KnobImage">
+                <DrawingGroup>
+                    <GeometryDrawing Brush="#E0E0E0"><EllipseGeometry Rect="0,0,64,64" /></GeometryDrawing>
+                    <GeometryDrawing Brush="#2D2D30"><EllipseGeometry Rect="4,4,56,56" /></GeometryDrawing>
+                    <GeometryDrawing Geometry="M39,25 L48,16">
+                        <GeometryDrawing.Pen><Pen Brush="#4FC3F7" Thickness="5" LineCap="Round" /></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingGroup>
+            </DrawingImage>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
         <FluentTheme />
     </Application.Styles>

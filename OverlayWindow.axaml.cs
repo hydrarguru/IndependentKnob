@@ -56,10 +56,12 @@ public partial class OverlayWindow : Window
         };
     }
 
-    public void ShowState(string displayName, string processName, AudioState state, IImage? icon, OverlayPosition position, string? color)
+    public void ShowState(string displayName, string processName, AudioState state, IImage? icon, Settings settings)
     {
-        Arrange(upright: position is OverlayPosition.Left or OverlayPosition.Right);
-        SetColor(color);
+        Arrange(settings);
+        SetColor(settings.OverlayColor);
+        Layout.IsVisible = true;
+        OutputLayout.IsVisible = false;
         app = processName;
         AppIcon.Source = icon;
         AppIcon.IsVisible = icon != null;
@@ -68,7 +70,24 @@ public partial class OverlayWindow : Window
         Bar.Value = Math.Round(state.Volume * 100);
         updating = false;
         ShowLevel(state);
+        Present(settings.OverlayPosition);
+    }
 
+    public void ShowOutput(string name, Settings settings)
+    {
+        Arrange(settings);
+        OutputName.Text = name;
+        OutputName.MaxLines = upright ? 5 : 2;
+        OutputCaption.TextAlignment = OutputName.TextAlignment = upright ? TextAlignment.Center : TextAlignment.Left;
+        OutputIcon.Margin = upright ? new Thickness(0, 0, 0, 12) : new Thickness(0, 0, 16, 0);
+        DockPanel.SetDock(OutputIcon, upright ? Dock.Top : Dock.Left);
+        Layout.IsVisible = false;
+        OutputLayout.IsVisible = true;
+        Present(settings.OverlayPosition);
+    }
+
+    void Present(OverlayPosition position)
+    {
         if (Screens.Primary is { } screen)
         {
             // WorkingArea is in physical pixels, Width/Height in DIPs. Centered along the chosen edge, 48 DIPs in from it,
@@ -107,26 +126,33 @@ public partial class OverlayWindow : Window
     }
 
     // Upright (left/right edges): icon, name, vertical slider, percentage stacked. Otherwise the XAML's
-    // row: icon beside name + percentage, slider underneath.
-    void Arrange(bool upright)
+    // row: icon, name above slider, percentage on the right.
+    void Arrange(Settings settings)
     {
+        double scale = settings.OverlaySize / 100.0;
+        bool upright = settings.OverlayPosition is OverlayPosition.Left or OverlayPosition.Right;
+        // Set on the content too: left to itself, Scaler lays it out too narrow when shrinking.
+        (Stage.Width, Stage.Height) = upright ? (132, 320) : (380, 92);
+        (Width, Height) = (Math.Ceiling(Stage.Width * scale), Math.Ceiling(Stage.Height * scale));
+        Scaler.LayoutTransform = new ScaleTransform(scale, scale);
+        var color = ((ISolidColorBrush)this.FindResource("FloatingBrush")!).Color;
+        Card.Background = new SolidColorBrush(color, 1 - settings.OverlayTransparency / 100.0);
+
         if (this.upright == upright) return;
         this.upright = upright;
-        Width = upright ? 132 : 380;
-        Height = upright ? 320 : 92;
-        Layout.ColumnDefinitions = new ColumnDefinitions(upright ? "*" : "Auto,*,Auto");
+        Layout.ColumnDefinitions = new ColumnDefinitions(upright ? "*" : "Auto,*,84");
         Layout.RowDefinitions = new RowDefinitions(upright ? "Auto,Auto,*,Auto" : "Auto,Auto");
         Layout.VerticalAlignment = upright ? VerticalAlignment.Stretch : VerticalAlignment.Center;
 
         Place(AppIcon, upright ? (0, 0, 1, 1) : (0, 0, 2, 1));
         Place(AppName, upright ? (1, 0, 1, 1) : (0, 1, 1, 1));
-        Place(Bar, upright ? (2, 0, 1, 1) : (1, 1, 1, 2));
-        Place(Level, upright ? (3, 0, 1, 1) : (0, 2, 1, 1));
+        Place(Bar, upright ? (2, 0, 1, 1) : (1, 1, 1, 1));
+        Place(Level, upright ? (3, 0, 1, 1) : (0, 2, 2, 1));
         AppIcon.Margin = upright ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 16, 0);
         AppName.Margin = upright ? new Thickness(0, 0, 0, 8) : default;
-        Level.Margin = upright ? new Thickness(0, 8, 0, 0) : new Thickness(12, 0, 0, 0);
-        AppName.HorizontalAlignment = Level.HorizontalAlignment = Bar.HorizontalAlignment =
-            upright ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        Level.Margin = upright ? new Thickness(0, 8, 0, 0) : default;
+        AppName.HorizontalAlignment = Bar.HorizontalAlignment = upright ? HorizontalAlignment.Center : HorizontalAlignment.Stretch;
+        Level.HorizontalAlignment = upright ? HorizontalAlignment.Center : HorizontalAlignment.Right;
         Bar.Orientation = upright ? Orientation.Vertical : Orientation.Horizontal;
     }
 

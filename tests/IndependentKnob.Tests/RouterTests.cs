@@ -138,4 +138,65 @@ public class RouterTests
         Assert.Equal(new KnobAction(ActionKind.ToggleMute, "chrome"), Run(s, new(KnobKind.Press, Modifier.Ctrl), has));
         Assert.Equal(ActionKind.PassThrough, Run(s, new(KnobKind.Up, Modifier.Alt), has).Kind);
     }
+
+    [Theory]
+    [InlineData(TargetMode.Cycle)]
+    [InlineData(TargetMode.Focused)]
+    [InlineData(TargetMode.Modifiers)]
+    public void Output_shortcut_works_in_every_mode_even_when_nothing_plays(TargetMode mode)
+    {
+        var s = Make(mode, Spotify, Chrome);
+        s.OutputModifier = Modifier.Ctrl;
+        s.ActivationModifier = Modifier.Shift;
+
+        Assert.Equal(new KnobAction(ActionKind.NextOutput), Router.Route(s, new(), new(KnobKind.Press, Modifier.Ctrl), Playing(), null).Action);
+    }
+
+    [Theory]
+    [InlineData(KnobKind.Press, Modifier.None)]
+    [InlineData(KnobKind.Press, Modifier.Ctrl | Modifier.Shift)]
+    [InlineData(KnobKind.Up, Modifier.Ctrl)]
+    [InlineData(KnobKind.Release, Modifier.Ctrl)]
+    public void Output_shortcut_needs_a_press_with_exactly_its_key(KnobKind kind, Modifier held)
+    {
+        var s = Make(TargetMode.Cycle, Spotify);
+        s.OutputModifier = Modifier.Ctrl;
+        Assert.NotEqual(ActionKind.NextOutput, Router.Route(s, new(), new(kind, held), Playing("Spotify"), null).Action.Kind);
+    }
+
+    [Fact]
+    public void Plain_press_never_switches_output_when_the_shortcut_is_off() =>
+        Assert.NotEqual(ActionKind.NextOutput, Router.Route(Make(TargetMode.Cycle, Spotify), new(), new(KnobKind.Press), Playing("Spotify"), null).Action.Kind);
+
+    [Theory]
+    [InlineData(TargetMode.Cycle, Modifier.None, MuteTrigger.DoublePress, false)]
+    [InlineData(TargetMode.Cycle, Modifier.Ctrl, MuteTrigger.DoublePress, true)] // was: next app
+    [InlineData(TargetMode.Cycle, Modifier.None, MuteTrigger.ModifierPress, true)] // was: mute
+    [InlineData(TargetMode.Cycle, Modifier.Shift, MuteTrigger.ModifierPress, false)] // mute is Shift + Ctrl + press
+    [InlineData(TargetMode.Focused, Modifier.None, MuteTrigger.ModifierPress, false)] // the mute key is only for Cycle
+    [InlineData(TargetMode.Focused, Modifier.Ctrl, MuteTrigger.DoublePress, true)] // was: mute
+    [InlineData(TargetMode.Modifiers, Modifier.None, MuteTrigger.DoublePress, true)] // was: mute Chrome
+    public void Output_shortcut_clash_is_reported(TargetMode mode, Modifier hold, MuteTrigger mute, bool clash)
+    {
+        var s = Make(mode, Spotify, Chrome);
+        s.OutputModifier = s.MuteModifier = Modifier.Ctrl;
+        s.ActivationModifier = hold;
+        s.MuteTrigger = mute;
+        Assert.Equal(clash, Router.OutputShortcutClashes(s));
+
+        s.OutputModifier = Modifier.None;
+        Assert.False(Router.OutputShortcutClashes(s));
+    }
+
+    [Theory]
+    [InlineData(new[] { true, false, false }, "1")]
+    [InlineData(new[] { false, false, true }, "0")]
+    [InlineData(new[] { false, false }, "0")]
+    [InlineData(new[] { true }, null)]
+    [InlineData(new bool[0], null)]
+    public void Next_output_follows_the_current_one_and_wraps(bool[] isDefault, string? next)
+    {
+        var outputs = isDefault.Select((d, i) => new AudioOutput(i.ToString(), $"Output {i}", d)).ToList();
+        Assert.Equal(next, Router.NextOutput(outputs)?.Id);
+    }
 }

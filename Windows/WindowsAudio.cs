@@ -48,6 +48,31 @@ public sealed class WindowsAudio : IAudio
         return new AudioState(s[0].Session.SimpleAudioVolume.Volume, mute);
     });
 
+    public IReadOnlyList<AudioOutput> Outputs()
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            string? current = null;
+            if (enumerator.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia, out var playing))
+                using (playing) current = playing.ID;
+
+            var outputs = new List<AudioOutput>();
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+                using (device) outputs.Add(new AudioOutput(device.ID, device.FriendlyName, device.ID == current));
+            return outputs;
+        }
+        catch (COMException)
+        {
+            return []; // a device went away while listing, as in With
+        }
+    }
+
+    // Windows keeps a default per role; all three move, so calls and games follow the music.
+    public bool TrySetOutput(string id) =>
+        Native.CoCreateInstance(Native.PolicyConfigClient, 0, Native.CLSCTX_ALL, typeof(IPolicyConfig).GUID, out var config) == 0
+        && new[] { Role.Console, Role.Multimedia, Role.Communications }.All(role => config!.SetDefaultEndpoint(id, (int)role) == 0);
+
     // Runs f over the live sessions of the default output device, filtered to one process name when app is set.
     static T With<T>(string? app, Func<List<(AudioSessionControl Session, string Name)>, T> f)
     {

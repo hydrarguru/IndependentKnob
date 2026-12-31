@@ -14,7 +14,8 @@ public enum MuteTrigger { DoublePress, ModifierPress, LongPress }
 // Where the overlay sits: a screen edge or the middle; Left/Right show it upright.
 public enum OverlayPosition { Bottom, Top, Left, Right, Center }
 
-public record AppEntry(string ProcessName, string DisplayName, Modifier Modifier = Modifier.None);
+// Icon: a picture or program file the user picked instead of the automatic icon.
+public record AppEntry(string ProcessName, string DisplayName, Modifier Modifier = Modifier.None, string? Icon = null);
 
 public class Settings
 {
@@ -23,9 +24,15 @@ public class Settings
     public Modifier MuteModifier { get; set; } = Modifier.Ctrl;
     // Cycle/Focused: when set, the knob only controls apps while this key is held; otherwise it's Windows volume.
     public Modifier ActivationModifier { get; set; } = Modifier.None;
+    // Pressing the knob with this key held switches Windows to the next sound output; None turns the shortcut off.
+    public Modifier OutputModifier { get; set; } = Modifier.None;
     public OverlayPosition OverlayPosition { get; set; } = OverlayPosition.Bottom;
     // Overlay slider colour as "#RRGGBB"; null follows the Windows accent colour.
     public string? OverlayColor { get; set; }
+    // Both in percent. Transparency only fades the background; the text stays solid.
+    public int OverlaySize { get; set; } = 100;
+    public int OverlayTransparency { get; set; } = 5;
+    public const int MinOverlaySize = 70, MaxOverlaySize = 200, MaxOverlayTransparency = 90;
     public List<AppEntry> Apps { get; set; } = [];
     public string? DefaultApp { get; set; }
     // Process names the user said "Never" to (or removed); not suggested again.
@@ -88,6 +95,8 @@ public class Settings
             // Valid JSON can still hold nulls a hand-edit leaves behind ("Apps": null, [null], a missing name).
             settings.Apps = (settings.Apps ?? []).Where(a => a?.ProcessName != null)
                 .Select(a => a with { DisplayName = a.DisplayName ?? a.ProcessName }).ToList();
+            settings.OverlaySize = Math.Clamp(settings.OverlaySize, MinOverlaySize, MaxOverlaySize);
+            settings.OverlayTransparency = Math.Clamp(settings.OverlayTransparency, 0, MaxOverlayTransparency);
             settings.IgnoredApps = (settings.IgnoredApps ?? []).Where(i => i != null).ToList();
             return settings;
         }

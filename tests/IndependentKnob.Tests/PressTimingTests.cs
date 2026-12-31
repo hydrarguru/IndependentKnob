@@ -95,4 +95,20 @@ public class PressTimingTests
         Assert.Single(h.Routed);
         Assert.Single(focused.Routed);
     }
+
+    [Theory]
+    [InlineData(MuteTrigger.DoublePress)]
+    [InlineData(MuteTrigger.LongPress)]
+    public void Output_shortcut_acts_at_once_instead_of_waiting_for_a_second_press(MuteTrigger trigger)
+    {
+        var settings = Cycle(trigger);
+        settings.OutputModifier = Modifier.Ctrl;
+        var h = new Harness(settings);
+        KnobEvent ctrlPress = new(KnobKind.Press, Modifier.Ctrl);
+
+        Assert.True(h.Presses.Knob(ctrlPress));
+
+        Assert.Equal([(ctrlPress, false)], h.Routed);
+        Assert.Null(h.Timer);
+    }
 }

@@ -7,20 +7,46 @@
         WindowDecorations="None" CanResize="False"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False"
         TransparencyLevelHint="Transparent" Background="Transparent"
+        TextOptions.TextRenderingMode="Antialias"
         RequestedThemeVariant="Dark">
+    <!-- Antialias above: the default smoothing leaves dark fringes around text on a see-through background. -->
     <!-- Fixed dark look, like the Windows volume flyout, so it reads on any wallpaper or theme. -->
     <!-- Starts faded out and slightly shrunk; OverlayWindow.Animate fades and zooms it in and out. -->
-    <Border x:Name="Card" CornerRadius="10" Padding="18,14" Background="#E6202020"
-            Opacity="0" RenderTransform="scale(0.96)">
-        <!-- Laid out horizontally here; OverlayWindow.Arrange rearranges it upright for the left/right edges. -->
-        <Grid x:Name="Layout" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
-            <!-- Hidden when the app has no icon, so the text takes the full width. -->
-            <Image x:Name="AppIcon" Grid.RowSpan="2" Width="44" Height="44" Margin="0,0,16,0" VerticalAlignment="Center" />
-            <TextBlock x:Name="AppName" Grid.Column="1" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="Level" Grid.Column="2" FontSize="17" Margin="12,0,0,0" />
-            <!-- Drag the dot (or click the line) to set the volume; whole percents, like the label. -->
-            <Slider x:Name="Bar" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
-                    Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Focusable="False" />
-        </Grid>
-    </Border>
+    <LayoutTransformControl x:Name="Scaler">
+        <!-- Scaler scales through its child's RenderTransform, so the card, which zooms with its own, needs a parent in between. -->
+        <Panel x:Name="Stage">
+            <Border x:Name="Card" CornerRadius="10" Padding="18,14" Background="{StaticResource FloatingBrush}"
+                    BorderBrush="{StaticResource FloatingEdgeBrush}" BorderThickness="1"
+                    Opacity="0" RenderTransform="scale(0.96)">
+                <Panel>
+                    <!-- Laid out horizontally here; OverlayWindow.Arrange rearranges it upright for the left/right edges. -->
+                    <Grid x:Name="Layout" ColumnDefinitions="Auto,*,84" RowDefinitions="Auto,Auto" VerticalAlignment="Center">
+                        <Grid.Resources>
+                            <x:Double x:Key="SliderTrackThemeHeight">4</x:Double>
+                        </Grid.Resources>
+                        <!-- Hidden when the app has no icon, so the text takes the full width. -->
+                        <Image x:Name="AppIcon" Grid.RowSpan="2" Width="44" Height="44" Margin="0,0,16,0" VerticalAlignment="Center" />
+                        <TextBlock x:Name="AppName" Grid.Column="1" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <!-- Its column has a fixed width, so the slider keeps its length from 5% to 100% to "Muted". -->
+                        <TextBlock x:Name="Level" Grid.Column="2" Grid.RowSpan="2" FontSize="24" FontWeight="SemiBold" FontFeatures="tnum"
+                                   HorizontalAlignment="Right" VerticalAlignment="Center" />
+                        <!-- Drag the dot (or click the line) to set the volume; whole percents, like the label. -->
+                        <Slider x:Name="Bar" Grid.Row="1" Grid.Column="1"
+                                Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" Focusable="False" />
+                    </Grid>
+
+                    <!-- Shown instead of the app's volume after the output shortcut. -->
+                    <DockPanel x:Name="OutputLayout" IsVisible="False" VerticalAlignment="Center">
+                        <!-- volume-high from Material Design Icons (Pictogrammers, Apache 2.0). -->
+                        <PathIcon x:Name="OutputIcon" Width="40" Height="40"
+                                  Data="M14,3.23V5.29C16.89,6.15 19,8.83 19,12C19,15.17 16.89,17.84 14,18.7V20.77C18,19.86 21,16.28 21,12C21,7.72 18,4.14 14,3.23M16.5,12C16.5,10.23 15.5,8.71 14,7.97V16C15.5,15.29 16.5,13.76 16.5,12M3,9V15H7L12,20V4L7,9H3Z" />
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="OutputCaption" Text="Sound output" />
+                            <TextBlock x:Name="OutputName" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+                </Panel>
+            </Border>
+        </Panel>
+    </LayoutTransformControl>
 </Window>

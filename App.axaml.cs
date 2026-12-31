@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -22,6 +23,7 @@ public partial class App : Application
     IForeground? foreground;
     IAppIcons? icons;
     OverlayWindow? overlay;
+    readonly Lock switchingOutput = new();
     MainWindow? window;
     // Times presses for Cycle mode's double-press / press-and-hold; PressTiming decides what they mean.
     readonly DispatcherTimer pressTimer = new();
@@ -58,7 +60,7 @@ public partial class App : Application
             {
                 audio = new WindowsAudio();
                 foreground = new WindowsForeground();
-                icons = new WindowsIcons();
+                icons = new WindowsIcons(settings);
                 overlay = new OverlayWindow { Audio = audio };
 
                 presses = new PressTiming(settings, Apply, AnyListedPlaying,
@@ -119,9 +121,9 @@ public partial class App : Application
         var playing = Playing();
         var app = settings.Apps.FirstOrDefault(a => playing.Contains(a.ProcessName));
         if (app != null && audio!.TryGet(app.ProcessName) is { } state)
-            overlay.ShowState(app.DisplayName, app.ProcessName, state, icons?.TryGet(app.ProcessName), settings.OverlayPosition, settings.OverlayColor);
+            overlay.ShowState(app.DisplayName, app.ProcessName, state, icons?.TryGet(app.ProcessName), settings);
         else // no process name: dragging the sample's slider changes nothing
-            overlay.ShowState("Volume overlay", "", new AudioState(0.5f, false), null, settings.OverlayPosition, settings.OverlayColor);
+            overlay.ShowState("Volume overlay", "", new AudioState(0.5f, false), null, settings);
     }
 
     void Suggest()
@@ -145,6 +147,21 @@ public partial class App : Application
         prompt?.Close();
     }
 
+    void SwitchOutput()
+    {
+        AudioOutput? playing;
+        lock (switchingOutput) // quick presses each move one step on
+        {
+            var outputs = audio!.Outputs();
+            playing = Router.NextOutput(outputs) is { } next && audio.TrySetOutput(next.Id) ? next : outputs.FirstOrDefault(o => o.IsDefault);
+        }
+        Dispatcher.UIThread.Post(() =>
+        {
+            overlay!.ShowOutput(playing?.Name ?? "No sound output found", settings);
+            window?.RefreshOutputs();
+        });
+    }
+
     void OnExit(object? sender, EventArgs e) =>
         (ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown();
 
@@ -152,6 +169,12 @@ public partial class App : Application
     bool Apply(KnobEvent e, bool timedMute)
     {
         (var action, state) = Router.Route(settings, state, e, Playing().Contains, foreground!.ProcessName(), timedMute);
+        if (action.Kind == ActionKind.NextOutput)
+        {
+            // Off this thread: the keyboard hook must answer fast, and changing the device can take a while.
+            Task.Run(SwitchOutput);
+            return true;
+        }
         AudioState? result = action.Kind switch
         {
             ActionKind.VolumeUp => audio!.TryAdjust(action.App!, Step),
@@ -166,7 +189,7 @@ public partial class App : Application
             string name = DisplayName(action.App!);
             string app = action.App!;
             // Posted, so the hook callback returns before the icon is looked up and the window is shown.
-            Dispatcher.UIThread.Post(() => overlay!.ShowState(name, app, result, icons?.TryGet(app), settings.OverlayPosition, settings.OverlayColor));
+            Dispatcher.UIThread.Post(() => overlay!.ShowState(name, app, result, icons?.TryGet(app), settings));
         }
         // A null result means the session vanished between routing and acting; let Windows handle the key.
         return action.Kind == ActionKind.CycleNext || result != null;

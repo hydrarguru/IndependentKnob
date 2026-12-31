@@ -17,10 +17,12 @@ Windows only for now. Built with C#, .NET 10 and [Avalonia](https://avaloniaui.n
 - **"Only while holding"**: pick Ctrl, Shift or Alt so the knob only controls apps while that key is held. A plain turn stays normal Windows volume.
 - **Overlay** with the app's logo, name and volume:
   - Shows at the bottom, top, left or right of the screen, or in the center. Left and right show it upright.
-  - Choose its slider colour.
+  - Choose its slider colour, size (70% to 200%) and how see-through its background is.
   - Fades in and out, and stays up while you hover it.
   - Drag the dot to set the volume.
   - Never takes focus, so turning the knob doesn't interrupt typing or games.
+- **Sound output**: switch where Windows plays sound, for example between headphones and speakers, from the settings window or with a shortcut: hold Ctrl, Shift or Alt and press the knob to move to the next one.
+- **Your own app icons**: if an app's icon is missing or wrong, pick a picture (PNG, JPG, BMP, WebP, ICO) or a program (EXE) to use instead. Keep the file where it is; without it, the automatic icon comes back.
 - **Suggests apps**: when an app that isn't on your list starts playing audio, a small popup asks whether to add it (Add / Not now / Never).
 - **Tray app**: no window at startup. The tray tooltip shows which app the knob controls, and starting the app a second time opens the settings window of the copy that's already running.
 
@@ -63,6 +65,7 @@ Settings are saved automatically to `%APPDATA%\IndependentKnob\settings.json`. I
 | `App.axaml(.cs)` | Tray icon. Connects knob → router → audio → overlay, and runs the app-suggestion popup. |
 | `Platform.cs` | Small interfaces for the OS parts (audio, knob input, foreground app, icons). |
 | `Router.cs` | Decides what a knob event does in each mode. No OS code, unit-tested. |
+| `KnobGuide.cs` | Words what each knob gesture does with the current settings, for the top of the settings window. Unit-tested. |
 | `PressTiming.cs` | Double-press and press-and-hold timing. Unit-tested. |
 | `Settings.cs` | Settings model, loading and saving. |
 | `MainWindow`, `OverlayWindow`, `PromptWindow` | Settings window, volume overlay and "add this app?" popup. |
@@ -72,13 +75,14 @@ Settings are saved automatically to `%APPDATA%\IndependentKnob\settings.json`. I
 ## Known limits
 
 - Windows only. The OS code sits behind interfaces so Linux or macOS could be added later.
-- Only the default audio output device is controlled.
+- Only apps playing through the default audio output device are controlled.
+- Switching the sound output uses a Windows interface that Microsoft doesn't document, so a future Windows update could break it.
 - The overlay always appears on the main screen.
 - Some knobs send the button release right away. On those, press and hold can't work; use double-press or modifier + press instead.
 
 ## Credits
 
-Icons on the settings window buttons are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
+Icons on the settings window buttons and in the sound output overlay are from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0).
 
 ## License
 

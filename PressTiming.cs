@@ -23,6 +23,8 @@ public sealed class PressTiming(Settings settings, Func<KnobEvent, bool, bool> r
             return false; // key-ups are swallowed or not to match their key-down; the hook decides
         }
 
+        if (Router.SwitchesOutput(settings, e)) return route(e, false);
+
         if (settings.Mode == TargetMode.Cycle && e.Kind == KnobKind.Press && settings.MuteTrigger != MuteTrigger.ModifierPress)
         {
             // Second press of a double-press (the hook folds a held button's repeats into one press, so only
