@@ -15,6 +15,7 @@
     <None Remove="tests/**" />
     <EmbeddedResource Remove="tests/**" />
     <AvaloniaResource Include="Assets/**" />
+    <InternalsVisibleTo Include="IndependentKnob.Tests" />
   </ItemGroup>
 
   <ItemGroup>

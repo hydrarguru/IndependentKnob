@@ -1,34 +1,43 @@
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using DrawingIcon = System.Drawing.Icon;
+using DrawingImage = System.Drawing.Image;
 
 namespace IndependentKnob.Windows;
 
-// Takes the first icon out of the app's .exe.
+// Store apps: the Start menu icon, as their .exe often has none. Other apps: the first icon in the .exe.
 [SupportedOSPlatform("windows")]
 public sealed class WindowsIcons : IAppIcons
 {
-    // Cached until restart. A miss is cached only when the app is running but has no readable icon, so an app
-    // that isn't running yet (e.g. listed in settings) gets its icon once it starts.
-    // shortcut: an icon missed while the app was still starting stays missing; add expiry if that shows up.
-    readonly Dictionary<string, IImage?> cache = new(StringComparer.OrdinalIgnoreCase);
+    const int Size = 64;
+
+    // Remembers the path too: two installs can share a process name (e.g. two versions of WoW) but not an icon.
+    // Kept after the app closes, so the settings list still shows it.
+    readonly Dictionary<string, (string Path, IImage? Icon)> cache = new(StringComparer.OrdinalIgnoreCase);
 
     public IImage? TryGet(string app)
     {
-        if (cache.TryGetValue(app, out var icon)) return icon;
+        cache.TryGetValue(app, out var known);
         var processes = Process.GetProcessesByName(app);
         try
         {
-            icon = Load(processes);
-            if (icon != null || processes.Length > 0) cache[app] = icon;
-            return icon;
+            foreach (var process in processes)
+            {
+                if (Locate(process.Id) is not var (path, storeId)) continue;
+                if (!Settings.Same(path, known.Path))
+                    cache[app] = known = (path, (storeId == null ? null : ShellIcon($@"shell:AppsFolder\{storeId}")) ?? ExeIcon(path));
+                break;
+            }
+            return known.Icon;
         }
         finally
         {
@@ -36,26 +45,70 @@ public sealed class WindowsIcons : IAppIcons
         }
     }
 
-    static IImage? Load(Process[] processes)
+    // Process.MainModule asks for more access than elevated apps and protected games allow; this doesn't.
+    static unsafe (string Path, string? StoreId)? Locate(int pid)
     {
-        foreach (var process in processes)
+        nint process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, (uint)pid);
+        if (process == 0) return null;
+        try
         {
+            const int Capacity = 1024;
+            char* buffer = stackalloc char[Capacity];
+            uint length = Capacity;
+            if (!Native.QueryFullProcessImageNameW(process, 0, buffer, ref length)) return null;
+            string path = new(buffer, 0, (int)length);
+            length = Capacity;
+            return (path, Native.GetApplicationUserModelId(process, ref length, buffer) == 0 ? new string(buffer) : null);
+        }
+        finally
+        {
+            Native.CloseHandle(process);
+        }
+    }
+
+    static Bitmap? ExeIcon(string path)
+    {
+        try
+        {
+            using var icon = DrawingIcon.ExtractIcon(path, 0, Size);
+            if (icon == null) return null;
+            using var bitmap = icon.ToBitmap();
+            using var png = new MemoryStream();
+            bitmap.Save(png, ImageFormat.Png);
+            png.Position = 0;
+            return new Bitmap(png);
+        }
+        catch (Exception e) when (e is ExternalException or ArgumentException or IOException)
+        {
+            return null;
+        }
+    }
+
+    internal static Bitmap? ShellIcon(string item)
+    {
+        if (Native.SHCreateItemFromParsingName(item, 0, typeof(IShellItemImageFactory).GUID, out var factory) != 0) return null;
+        if (factory!.GetImage(new() { Width = Size, Height = Size }, Native.SIIGBF_ICONONLY, out nint handle) != 0) return null;
+        try
+        {
+            using var bitmap = DrawingImage.FromHbitmap(handle);
+            // Read in its own format: GDI+ calls it opaque, but the shell's transparency is still in the fourth byte.
+            var bits = bitmap.LockBits(new(0, 0, bitmap.Width, bitmap.Height), ImageLockMode.ReadOnly, bitmap.PixelFormat);
             try
             {
-                // MainModule throws for processes we can't read (elevated, or exiting); try the next one.
-                if (process.MainModule?.FileName is not { } path) continue;
-                using var icon = DrawingIcon.ExtractIcon(path, 0, 64);
-                if (icon == null) continue;
-                using var bitmap = icon.ToBitmap();
-                using var png = new MemoryStream();
-                bitmap.Save(png, ImageFormat.Png);
-                png.Position = 0;
-                return new Bitmap(png);
+                return new Bitmap(PixelFormats.Bgra8888, AlphaFormat.Premul, bits.Scan0, new(bits.Width, bits.Height), new(96, 96), bits.Stride);
             }
-            catch (Exception e) when (e is Win32Exception or InvalidOperationException or ArgumentException or IOException)
+            finally
             {
+                bitmap.UnlockBits(bits);
             }
         }
-        return null;
+        catch (Exception e) when (e is ExternalException or ArgumentException)
+        {
+            return null;
+        }
+        finally
+        {
+            Native.DeleteObject(handle);
+        }
     }
 }
