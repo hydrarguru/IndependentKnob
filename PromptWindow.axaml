@@ -3,20 +3,21 @@
         x:Class="IndependentKnob.PromptWindow"
         Title="IndependentKnob"
         Icon="/Assets/icon.ico"
-        Width="340" Height="118"
+        Width="340" Height="124"
         WindowDecorations="None" CanResize="False"
         Topmost="True" ShowActivated="False" ShowInTaskbar="False"
         TransparencyLevelHint="Transparent" Background="Transparent"
         RequestedThemeVariant="Dark">
     <!-- Dark like the overlay, so both popups look alike whatever the system theme. -->
-    <Border CornerRadius="8" Padding="16,12" Background="#F2202020" BorderBrush="#40FFFFFF" BorderThickness="1">
+    <Border CornerRadius="10" Padding="16,14" Background="{StaticResource FloatingBrush}" BorderBrush="{StaticResource FloatingEdgeBrush}" BorderThickness="1">
         <DockPanel>
             <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <Button x:Name="NeverButton" Content="Never" />
                 <Button x:Name="NotNowButton" Content="Not now" />
                 <Button x:Name="AddButton" Content="Add" Classes="accent" />
             </StackPanel>
-            <TextBlock x:Name="Message" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+            <Image DockPanel.Dock="Left" Source="{StaticResource KnobImage}" Width="40" Height="40" Margin="0,0,14,0" VerticalAlignment="Top" />
+            <TextBlock x:Name="Message" VerticalAlignment="Top" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" />
         </DockPanel>
     </Border>
 </Window>

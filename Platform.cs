@@ -15,6 +15,9 @@ public record KnobEvent(KnobKind Kind, Modifier Modifier = Modifier.None);
 
 public record AudioState(float Volume, bool Muted);
 
+// Id is the OS's own name for the device; Name is what the user sees, e.g. "Headphones (USB Audio)".
+public record AudioOutput(string Id, string Name, bool IsDefault);
+
 // Apps are identified by process name; one name may own several sessions, all adjusted together.
 // A null result means the app has no audio session, so the caller lets the key through.
 public interface IAudio
@@ -24,12 +27,17 @@ public interface IAudio
     AudioState? TryAdjust(string app, float step);
     AudioState? TrySet(string app, float volume);
     AudioState? TryToggleMute(string app);
+    IReadOnlyList<AudioOutput> Outputs();
+    // Makes the device the one Windows plays through; false if it's gone or Windows refuses.
+    bool TrySetOutput(string id);
 }
 
 // The app's own logo for the overlay; null when none can be found.
 public interface IAppIcons
 {
     IImage? TryGet(string app);
+    // Null when the file is missing or isn't something with a picture in it.
+    IImage? FromFile(string path);
 }
 
 public interface IForeground

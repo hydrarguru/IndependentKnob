@@ -23,12 +23,15 @@ public class SettingsTests : IDisposable
             Mode = TargetMode.Modifiers,
             MuteTrigger = MuteTrigger.ModifierPress,
             MuteModifier = Modifier.Shift,
-            Apps = [new("chrome", "Chrome", Modifier.Ctrl)],
+            Apps = [new("chrome", "Chrome", Modifier.Ctrl, @"C:\icons\chrome.png")],
             DefaultApp = "chrome",
             IgnoredApps = ["explorer"],
             ActivationModifier = Modifier.Alt,
+            OutputModifier = Modifier.Shift,
             OverlayPosition = OverlayPosition.Right,
             OverlayColor = "#EC4899",
+            OverlaySize = 150,
+            OverlayTransparency = 40,
         };
         s.Save(Path);
 
@@ -41,8 +44,22 @@ public class SettingsTests : IDisposable
         Assert.Equal("chrome", loaded.DefaultApp);
         Assert.Equal(["explorer"], loaded.IgnoredApps);
         Assert.Equal(Modifier.Alt, loaded.ActivationModifier);
+        Assert.Equal(Modifier.Shift, loaded.OutputModifier);
         Assert.Equal(OverlayPosition.Right, loaded.OverlayPosition);
         Assert.Equal("#EC4899", loaded.OverlayColor);
+        Assert.Equal(150, loaded.OverlaySize);
+        Assert.Equal(40, loaded.OverlayTransparency);
+    }
+
+    [Theory]
+    [InlineData(0, -5, Settings.MinOverlaySize, 0)]
+    [InlineData(9000, 100, Settings.MaxOverlaySize, Settings.MaxOverlayTransparency)]
+    public void Hand_edited_overlay_look_cannot_hide_the_overlay_or_fill_the_screen(int size, int transparency, int loadedSize, int loadedTransparency)
+    {
+        new Settings { OverlaySize = size, OverlayTransparency = transparency }.Save(Path);
+
+        var loaded = Settings.Load(Path);
+        Assert.Equal((loadedSize, loadedTransparency), (loaded.OverlaySize, loaded.OverlayTransparency));
     }
 
     [Fact]

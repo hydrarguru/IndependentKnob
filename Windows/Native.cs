@@ -53,9 +53,36 @@ internal static unsafe partial class Native
     [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
     public static partial int SHCreateItemFromParsingName(string pszPath, nint pbc, in Guid riid, out IShellItemImageFactory? ppv);
 
+    public static readonly Guid PolicyConfigClient = new("870af99c-171d-4f9e-af0d-e63df40c2bc9");
+    public const uint CLSCTX_ALL = 23;
+
+    [LibraryImport("ole32.dll")]
+    public static partial int CoCreateInstance(in Guid rclsid, nint pUnkOuter, uint dwClsContext, in Guid riid, out IPolicyConfig? ppv);
+
     [LibraryImport("gdi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DeleteObject(nint ho);
+}
+
+// Undocumented: Windows has no public way to change the default sound device. Other volume tools (e.g. SoundSwitch) use
+// this too. Calls go by position, so the unused methods must stay, in this order; they have no parameters here: never call them.
+[GeneratedComInterface(StringMarshalling = StringMarshalling.Utf16)]
+[Guid("f8679f50-850a-41cf-9c72-430f290290c8")]
+internal partial interface IPolicyConfig
+{
+    void GetMixFormat();
+    void GetDeviceFormat();
+    void ResetDeviceFormat();
+    void SetDeviceFormat();
+    void GetProcessingPeriod();
+    void SetProcessingPeriod();
+    void GetShareMode();
+    void SetShareMode();
+    void GetPropertyValue();
+    void SetPropertyValue();
+
+    [PreserveSig]
+    int SetDefaultEndpoint(string deviceId, int role);
 }
 
 [StructLayout(LayoutKind.Sequential)]

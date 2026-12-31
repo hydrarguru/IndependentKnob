@@ -1,12 +1,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using IndependentKnob.Windows;
 
 namespace IndependentKnob;
@@ -62,10 +68,19 @@ public partial class MainWindow : Window
             settings.OverlayColor = Colors[OverlayColorBox.SelectedIndex].Hex;
             PreviewOverlay?.Invoke(); // show the new colour
         });
-        StartupBox.IsVisible = OperatingSystem.IsWindows();
+        SetUpSlider(OverlaySizeBar, Settings.MinOverlaySize, Settings.MaxOverlaySize, step: 10, value => settings.OverlaySize = value);
+        SetUpSlider(OverlayTransparencyBar, 0, Settings.MaxOverlayTransparency, step: 5, value => settings.OverlayTransparency = value);
+        StartupGroup.IsVisible = OperatingSystem.IsWindows();
         StartupBox.IsCheckedChanged += (_, _) => SetStartup(StartupBox.IsChecked == true);
         DefaultAppBox.SelectionChanged += (_, _) => Edit(() =>
             settings.DefaultApp = DefaultAppBox.SelectedIndex > 0 ? settings.Apps[DefaultAppBox.SelectedIndex - 1].ProcessName : null);
+
+        OutputGroup.IsVisible = audio != null;
+        OutputShortcutBox.SelectionChanged += (_, _) => Edit(() => settings.OutputModifier = Keys[OutputShortcutBox.SelectedIndex]);
+        OutputBox.SelectionChanged += (_, _) => SwitchOutput();
+        // Headphones can be plugged in, or the output changed in Windows, while this window is open.
+        OutputBox.DropDownOpened += (_, _) => RefreshOutputs();
+        Activated += (_, _) => RefreshOutputs();
 
         // Fresh list every time it opens, so newly started apps show up.
         AddBox.DropDownOpened += (_, _) =>
@@ -81,7 +96,54 @@ public partial class MainWindow : Window
             Edit(() => settings.AddApp(process, display));
         };
 
+        Scroller.AddHandler(PointerWheelChangedEvent, ScrollPastDropdowns, RoutingStrategies.Tunnel);
+
         Refresh();
+        RefreshOutputs();
+    }
+
+    // Also called by App when the shortcut switches the output.
+    internal void RefreshOutputs()
+    {
+        var outputs = audio?.Outputs() ?? [];
+        refreshing = true;
+        OutputBox.ItemsSource = outputs;
+        OutputBox.SelectedItem = outputs.FirstOrDefault(o => o.IsDefault);
+        refreshing = false;
+    }
+
+    // Not saved in the settings: Windows remembers its own output.
+    void SwitchOutput()
+    {
+        if (refreshing || OutputBox.SelectedItem is not AudioOutput output) return;
+        bool switched = audio!.TrySetOutput(output.Id);
+        Status.Text = $"Couldn't switch to {output.Name}. Check that it's still connected.";
+        Status.IsVisible = !switched;
+        if (!switched) RefreshOutputs();
+    }
+
+    // A focused dropdown would take the wheel and change its setting while the user only means to scroll the page.
+    void ScrollPastDropdowns(object? sender, PointerWheelEventArgs e)
+    {
+        const double PixelsPerNotch = 50;
+        if ((e.Source as Visual)?.FindAncestorOfType<ComboBox>(includeSelf: true) is not { IsDropDownOpen: false }) return;
+        Scroller.Offset -= e.Delta * PixelsPerNotch;
+        e.Handled = true;
+    }
+
+    // Setting the range moves the slider, so this runs before Refresh fills in the saved value and only then listens.
+    void SetUpSlider(Slider slider, int min, int max, int step, Action<int> save)
+    {
+        (slider.Minimum, slider.Maximum) = (min, max);
+        slider.TickFrequency = slider.SmallChange = slider.LargeChange = step;
+        slider.ValueChanged += (_, e) =>
+        {
+            if (refreshing) return;
+            save((int)e.NewValue);
+            // Not Edit: it rebuilds the app list, which is too slow to do on every step of a drag.
+            ShowSaveError(settings.TrySave(Settings.DefaultPath));
+            PreviewOverlay?.Invoke();
+        };
     }
 
     void SetStartup(bool enabled)
@@ -108,20 +170,30 @@ public partial class MainWindow : Window
     // Also called by App when the "add this app?" popup changes the settings.
     internal void Changed(string? saveError)
     {
-        // On a save error the change still applies to the knob; only saving it failed.
+        ShowSaveError(saveError);
+        Refresh();
+    }
+
+    // On a save error the change still applies to the knob; only saving it failed.
+    void ShowSaveError(string? saveError)
+    {
         Status.Text = $"Couldn't save settings: {saveError}";
         Status.IsVisible = saveError != null;
-        Refresh();
     }
 
     void Refresh()
     {
         refreshing = true;
+        Guide.ItemsSource = KnobGuide.For(settings);
         ModeBox.SelectedIndex = (int)settings.Mode;
         MuteTriggerBox.SelectedIndex = (int)settings.MuteTrigger;
         MuteModifierBox.SelectedIndex = Array.IndexOf(Keys, settings.MuteModifier) - 1;
         MuteModifierBox.IsVisible = settings.MuteTrigger == MuteTrigger.ModifierPress;
         ActivationBox.SelectedIndex = Array.IndexOf(Keys, settings.ActivationModifier);
+        OutputShortcutBox.SelectedIndex = Array.IndexOf(Keys, settings.OutputModifier);
+        OutputClash.IsVisible = Router.OutputShortcutClashes(settings);
+        OverlaySizeBar.Value = settings.OverlaySize;
+        OverlayTransparencyBar.Value = settings.OverlayTransparency;
         OverlayPositionBox.SelectedIndex = (int)settings.OverlayPosition;
         if (OperatingSystem.IsWindows()) StartupBox.IsChecked = new StartupEntry().IsEnabled;
         // A hand-edited colour that isn't a preset still shows on the overlay; the box then shows the accent entry.
@@ -137,6 +209,7 @@ public partial class MainWindow : Window
 
         AppList.Children.Clear();
         foreach (var app in settings.Apps) AppList.Children.Add(Row(app));
+        AppList.IsVisible = settings.Apps.Count > 0;
         EmptyHint.IsVisible = settings.Apps.Count == 0;
 
         IgnoredList.Children.Clear();
@@ -147,7 +220,7 @@ public partial class MainWindow : Window
 
     Control Row(AppEntry app)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto") };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto,Auto,Auto") };
         row.Children.Add(AppLabel(app.ProcessName, app.DisplayName));
 
         if (settings.Mode == TargetMode.Modifiers)
@@ -158,6 +231,17 @@ public partial class MainWindow : Window
             row.Children.Add(modifier);
         }
 
+        var icon = app.Icon == null
+            ? IconButton("ImageIcon", $"Choose an icon for {app.DisplayName}")
+            : IconButton("UndoIcon", $"Go back to the automatic icon for {app.DisplayName}");
+        icon.Click += async (_, _) =>
+        {
+            if (app.Icon == null) await ChooseIcon(app);
+            else SetIcon(app, null);
+        };
+        Grid.SetColumn(icon, 2);
+        row.Children.Add(icon);
+
         var remove = IconButton("TrashIcon", $"Remove {app.DisplayName}");
         remove.Click += (_, _) => Edit(() =>
         {
@@ -166,9 +250,34 @@ public partial class MainWindow : Window
             // Otherwise the popup would offer it again within seconds.
             settings.IgnoredApps.Add(app.ProcessName);
         });
-        Grid.SetColumn(remove, 2);
+        remove.Margin = default;
+        Grid.SetColumn(remove, 3);
         row.Children.Add(remove);
-        return row;
+        return new Border { Classes = { "row" }, Child = row };
+    }
+
+    async Task ChooseIcon(AppEntry app)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new()
+        {
+            Title = $"Choose an icon for {app.DisplayName}",
+            FileTypeFilter = [new("Pictures and programs") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.bmp", "*.webp", "*.ico", "*.exe"] }],
+        });
+        if (files is not [var file] || file.TryGetLocalPath() is not { } path) return;
+        if (icons?.FromFile(path) != null)
+        {
+            SetIcon(app, path);
+            return;
+        }
+        Status.Text = $"Couldn't read an icon from {file.Name}. Pick another picture or program.";
+        Status.IsVisible = true;
+    }
+
+    // Looked up by name: the list can change while the file dialog is open.
+    void SetIcon(AppEntry app, string? path)
+    {
+        int i = settings.Apps.FindIndex(a => Settings.Same(a.ProcessName, app.ProcessName));
+        if (i >= 0) Edit(() => settings.Apps[i] = settings.Apps[i] with { Icon = path });
     }
 
     Control IgnoredRow(string process)
@@ -179,7 +288,7 @@ public partial class MainWindow : Window
         askAgain.Click += (_, _) => Edit(() => settings.IgnoredApps.Remove(process));
         Grid.SetColumn(askAgain, 1);
         row.Children.Add(askAgain);
-        return row;
+        return new Border { Classes = { "row" }, Child = row };
     }
 
     // Logo (if the app has one we can read) and name. The logo column keeps its width either way, so names line up.
